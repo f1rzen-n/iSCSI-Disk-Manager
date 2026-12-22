@@ -1,0 +1,5 @@
+/target/
+/.tools/
+/autoupdate_settings.json
+/config.json
+/iscsi_updater.log

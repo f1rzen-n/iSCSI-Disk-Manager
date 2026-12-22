@@ -1,0 +1,23 @@
+{
+  "_version": 1,
+  "settings": {
+    "ping_interval_seconds": 2,
+    "ping_failure_threshold": 2,
+    "disk_size_update_interval_seconds": 60,
+    "language": "ru"
+  },
+  "disk_groups": [
+    {
+      "group_name": "Базовая_группа",
+      "parent_image_path": "R:\\Parent_Image.vhdx",
+      "clients": [
+        {
+          "name": "Client 100",
+          "client_ip": "192.168.10.1",
+          "target_name": "100",
+          "vhdx_path": "Z:\\100.vhdx"
+        }
+      ]
+    }
+  ]
+}
