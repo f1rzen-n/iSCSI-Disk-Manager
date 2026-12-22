@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use wait_timeout::ChildExt;
 
-const ENCODING_PREFIX: &str = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; ";
+const ENCODING_PREFIX: &str = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; ";
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PowerShell;
@@ -19,7 +19,9 @@ impl PowerShell {
         timeout: Duration,
         stop: &AtomicBool,
     ) -> Result<String> {
-        let encoded = encode_command(&format!("{ENCODING_PREFIX}{script}"));
+        let encoded = encode_command(&format!(
+            "{ENCODING_PREFIX}try {{ {script} }} catch {{ [Console]::Error.WriteLine($_.Exception.Message); exit 1 }}"
+        ));
         let mut command = Command::new("powershell.exe");
         command
             .args([
@@ -49,21 +51,14 @@ impl PowerShell {
             if !stdout.is_empty() {
                 log::info!("PowerShell: {stdout}");
             }
-            if !stderr.is_empty() {
+            if !stderr.is_empty() && !stderr.starts_with("#< CLIXML") {
                 log::warn!("PowerShell stderr: {stderr}");
             }
             Ok(stdout)
         } else {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
             let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-            let message = if !stderr.is_empty() {
-                stderr
-            } else if !stdout.is_empty() {
-                stdout
-            } else {
-                "PowerShell завершился с ошибкой".into()
-            };
-            bail!(message)
+            bail!(powershell_error_message(&stderr, &stdout))
         }
     }
 
@@ -77,7 +72,7 @@ impl PowerShell {
         let path = path.to_string_lossy().into_owned();
         let variables = [("ISCSI_TARGET", target), ("ISCSI_VHDX", path.as_str())];
         self.run(
-            "$mappings = @(Get-IscsiVirtualDiskTargetMapping -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:ISCSI_VHDX }); foreach ($mapping in $mappings) { Remove-IscsiVirtualDiskTargetMapping -TargetName $mapping.TargetName -Path $env:ISCSI_VHDX -Confirm:$false -ErrorAction Stop }; if (Get-IscsiVirtualDisk -Path $env:ISCSI_VHDX -ErrorAction SilentlyContinue) { Remove-IscsiVirtualDisk -Path $env:ISCSI_VHDX -Confirm:$false -ErrorAction Stop }",
+            "Remove-IscsiVirtualDiskTargetMapping -TargetName $env:ISCSI_TARGET -Path $env:ISCSI_VHDX -ErrorAction SilentlyContinue; Remove-IscsiVirtualDisk -Path $env:ISCSI_VHDX -ErrorAction SilentlyContinue",
             &variables,
             Duration::from_secs(60),
             stop,
@@ -114,7 +109,7 @@ impl PowerShell {
             stop,
         ) {
             let _ = self.run(
-                "Remove-IscsiVirtualDisk -Path $env:ISCSI_VHDX -Confirm:$false -ErrorAction SilentlyContinue",
+                "Remove-IscsiVirtualDisk -Path $env:ISCSI_VHDX -ErrorAction SilentlyContinue",
                 &variables,
                 Duration::from_secs(30),
                 stop,
@@ -208,6 +203,44 @@ fn wait_for_command(command: Command, timeout: Duration, stop: &AtomicBool) -> R
             let _ = child.wait();
             bail!("Превышен таймаут {} с", timeout.as_secs());
         }
+    }
+}
+
+fn powershell_error_message(stderr: &str, stdout: &str) -> String {
+    if stderr.starts_with("#< CLIXML") {
+        let mut messages = Vec::new();
+        let mut remainder = stderr;
+        while let Some(start) = remainder.find("<S>") {
+            let content = &remainder[start + 3..];
+            let Some(end) = content.find("</S>") else {
+                break;
+            };
+            let message = content[..end]
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'")
+                .replace("&amp;", "&");
+            let message = message.trim().to_owned();
+            if !message.is_empty() {
+                messages.push(message);
+            }
+            remainder = &content[end + 4..];
+            if messages.len() == 3 {
+                break;
+            }
+        }
+        if !messages.is_empty() {
+            return messages.join("; ");
+        }
+        return "PowerShell завершился с ошибкой без текстового описания".into();
+    }
+    if !stderr.is_empty() {
+        stderr.to_owned()
+    } else if !stdout.is_empty() {
+        stdout.to_owned()
+    } else {
+        "PowerShell завершился с ошибкой".into()
     }
 }
 

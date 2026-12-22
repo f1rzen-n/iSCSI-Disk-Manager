@@ -11,7 +11,7 @@ use config::{load, load_or_create, AppPaths};
 use std::path::{Path, PathBuf};
 
 const APP_TITLE: &str = "iSCSI-Disk-Manager-WS";
-const APP_VERSION: &str = "1.0";
+const APP_VERSION: &str = "1.0.1";
 
 fn main() {
     if let Err(error) = run() {

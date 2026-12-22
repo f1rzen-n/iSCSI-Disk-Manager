@@ -2,7 +2,7 @@
 
 # iSCSI-Disk-Manager-WS
 
-Нативное приложение для Windows Server для управления физическими iSCSI-клиентами с загрузкой из разностных VHDX-дисков. Версия **1.0** на Rust + eframe/egui.
+Нативное приложение для Windows Server для управления физическими iSCSI-клиентами с загрузкой из разностных VHDX-дисков. Версия **1.0.1** на Rust + eframe/egui.
 
 [Скачать Windows EXE](../../releases/latest) · [Автор: f1rzen-n](https://github.com/f1rzen-n/)
 

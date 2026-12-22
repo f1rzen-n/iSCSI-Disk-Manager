@@ -251,7 +251,11 @@ impl IscsiApp {
                     });
                 }
                 if themed_button(ui, language.tr("terminal"), ButtonTone::Secondary).clicked() {
-                    self.active_tab = WorkspaceTab::Log;
+                    self.active_tab = if self.active_tab == WorkspaceTab::Log {
+                        WorkspaceTab::Clients
+                    } else {
+                        WorkspaceTab::Log
+                    };
                     self.terminal_last_refresh = Instant::now() - Duration::from_secs(1);
                 }
                 ui.add_space(12.0);
@@ -353,6 +357,20 @@ impl IscsiApp {
                 );
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if themed_button(ui, language.tr("back_to_clients"), ButtonTone::Primary).clicked()
+                {
+                    self.active_tab = WorkspaceTab::Clients;
+                }
+                if themed_button(ui, language.tr("copy_log"), ButtonTone::Secondary).clicked() {
+                    let text = self
+                        .terminal_lines
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    ui.ctx().copy_text(text);
+                    self.controller.set_status(language.tr("log_copied"));
+                }
                 if themed_button(ui, language.tr("clear"), ButtonTone::Secondary).clicked() {
                     self.terminal_lines.clear();
                     if let Ok(text) = std::fs::read_to_string(&self.paths.log) {
